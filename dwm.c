@@ -2960,13 +2960,13 @@ main(int argc, char *argv[])
 	if (argc == 2 && !strcmp("-v", argv[1]))
 		die("dwm-"VERSION);
 	else if (argc != 1)
-		die("usage: dwm [-v]");
+		die("nutzung: dwm [-v]");
 	if (!setlocale(LC_CTYPE, "") || !XSupportsLocale())
-		fputs("warning: no locale support\n", stderr);
+		fputs("warnung: keine Unterstützung für die Lokale\n", stderr);
 	if (!(dpy = XOpenDisplay(NULL)))
-		die("dwm: cannot open display");
+		die("dwm: kann Anzeige nicht öffnen, kein X11 verfügbar\n");
 	if (!(xcon = XGetXCBConnection(dpy)))
-		die("dwm: cannot get xcb connection\n");
+		die("dwm: kann xcb-Verbindung nicht herstellen\n");
 	checkotherwm();
 	XrmInitialize();
 	load_xresources();

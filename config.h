@@ -1,7 +1,7 @@
 /* SARBS DWM Konfiguration
-## 2026-08-27
- * See LICENSE file for copyright and license details.
-*/
+ * 2026-09-11
+ * Siehe LICENSE Datei für Copyright- und Lizenzdetails.
+ */
 
 /* Konstanten */
 #define TERMINAL "st"

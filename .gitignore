@@ -2,8 +2,8 @@
 *.bac
 *.orig
 *.rej
-util.o
+*.o
 dwm
-dwm.o
-drw.o
 AGENTS.md
+compile_commands.json
+.clangd
