@@ -5,14 +5,16 @@
 
 /* Konstanten */
 #define TERMINAL "st"
-#define TERMCLASS "St"
+/* st 0.9.3 setzt WM_CLASS standardmaessig auf den termname ("st-256color").
+ * Die alten Regeln mit "St" greifen bei dieser Version nicht mehr. */
+#define TERMCLASS "st-256color"
 #define BROWSER "qutebrowser"
 
 /* Erscheinungsbild */
-static unsigned int borderpx	= 3;	/* Rahmenbreite der Fenster in Pixeln */
-static unsigned int snap		= 22;	/* Einrastabstand in Pixeln */
-static unsigned int gappih		= 12;	/* Horizontaler innerer Abstand zwischen Fenstern */
-static unsigned int gappiv		= 7;	/* Vertikaler innerer Abstand zwischen Fenstern */
+static unsigned int borderpx	= 3;	// Rahmenbreite der Fenster in Pixeln
+static unsigned int snap		= 22;	// Einrastabstand in Pixeln
+static unsigned int gappih		= 12;	// Horizontaler innerer Abstand zwischen Fenstern
+static unsigned int gappiv		= 7;	// Vertikaler innerer Abstand zwischen Fenstern
 static unsigned int gappoh		= 7;	/* Horizontaler äußerer Abstand zwischen Fenstern und Bildschirmrand */
 static unsigned int gappov		= 15;	/* Vertikaler äußerer Abstand zwischen Fenstern und Bildschirmrand */
 static int swallowfloating		= 1;	/* 1 bedeutet schwebende Fenster standardmäßig "verschlucken" */
@@ -21,24 +23,39 @@ static int smartgaps			= 0;	/* 1 bedeutet kein äußerer Abstand wenn nur ein Fe
 static int showbar				= 1;	/* 0 bedeutet keine Statusleiste */
 static int topbar				= 1;	/* 0 bedeutet Statusleiste unten statt oben */
 static int barpadh				= 15;	/* Horizontaler Abstand links/rechts für schwebende Statusleiste */
-static int barpadv				= 8;	/* Vertikaler Abstand oben/unten für schwebende Statusleiste */
+static int barpadv				= 5;	/* Vertikaler Abstand oben/unten für schwebende Statusleiste */
 static int user_bh				= 0;	/* Raum um die Schriftart in Pixeln */
-static int tagpadh				= -20;	/* Horizontaler Zusatzabstand der Tag-Nummern (auch negativ moeglich) */
+static int tagpadh				= -40;	/* Horizontaler Zusatzabstand der Tag-Nummern (auch negativ moeglich) */
 /* Anzeigemodi der Tab-Leiste: nie, immer, nur im Monocle-Modus bei mehreren Fenstern */
 /* Modi nach showtab_nmodes sind deaktiviert */
 enum showtab_modes { showtab_never, showtab_auto, showtab_nmodes, showtab_always };
 static const int showtab		= showtab_auto;	/* Standard Tab-Leisten Modus */
-static const int toptab			= 1;		/* 0 bedeutet Tab-Leiste unten */
+static const int toptab			= 1;			/* 0 bedeutet Tab-Leiste unten */
 static const char *fonts[]		= {
-    "JetBrainsMono NF:style=ExtraLight:size=9:antialias=true:autohint=true",
+    "JetBrainsMono NFM:style=ExtraLight:size=9:antialias=true:autohint=true",
     "OpenMoji:size=9:antialias=true:autohint=true"
 };
-static char normbgcolor[]           = "#222222";
-static char normbordercolor[]       = "#444444";
-static char normfgcolor[]           = "#bbbbbb";
-static char selfgcolor[]            = "#eeeeee";
-static char selbordercolor[]        = "#770000";
-static char selbgcolor[]            = "#005577";
+/* Nerd-Font-Symbol-Skalierung (Größen-Leiter) für die Leisten:
+ * nf_symscale = oberster Faktor der Leiter. Die Leiter reicht von 0.6
+ * (fest in drw.h: NFSYMMIN) bis zu diesem Wert und enthält auch Stufen
+ * UNTER 1.0: übergroße Font-Designs (z.B. md-battery/fa-question mit
+ * 93% des em) werden verkleinert, zu kleine (z.B. weather-Icons, 43%)
+ * vergroessert.
+ * nf_symcap = Zielgroesse: Jedes Symbol wird mit der groessten Stufe
+ * gezeichnet, deren Tintenhoehe unter nf_symcap * Tintenhoehe eines
+ * Grossbuchstabens ('M') bleibt. 1.0 = Symbole nie hoeher als der Text
+ * (maximale Deckelung), 1.2-1.3 = Symbole dürfen etwas präsenter sein.
+ * nf_symscale < 1.0 (z.B. 0) = Skalierung komplett aus.
+ * Das Zellraster bleibt immer unveraendert: TEXTW(), Blockbreiten und die
+ * Klick-Erkennung der Statusleiste bleiben konsistent. */
+static float nf_symscale			= 1.6;
+static float nf_symcap				= 1.2;
+static char normbgcolor[]			= "#222222";
+static char normbordercolor[]		= "#444444";
+static char normfgcolor[]			= "#bbbbbb";
+static char selfgcolor[]			= "#eeeeee";
+static char selbordercolor[]		= "#770000";
+static char selbgcolor[]			= "#005577";
 
 static const char *colors[][3] = {
 /*						fg				bg				border				*/
@@ -288,6 +305,7 @@ static const Key keys[] = {
 	{ MODKEY,			XK_n,				spawn,			{.v = (const char*[]){ TERMINAL, "-e", "nvim", "-c", "VimwikiIndex", NULL } } },
 	{ MODKEY|ShiftMask,	XK_n,				spawn,			SHCMD(TERMINAL " -e newsraft ; pkill -RTMIN+6 dwmblocks") },
 	{ MODKEY,			XK_m,				spawn,			{.v = (const char*[]){ TERMINAL, "-e", "rmpc", NULL } } },
+	{ MODKEY|ControlMask,	XK_m,			spawn,			{.v = (const char*[]){ TERMINAL, "-e", "rmpc-nas", NULL } } },
     { MODKEY|ShiftMask,	XK_m,				spawn,			SHCMD("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; .local/bin/statusbar/sb-volume 55") },
 	{ MODKEY,			XK_comma,			spawn,			{.v = (const char*[]){ "mpc", "prev", NULL } } },
 	{ MODKEY|ShiftMask,	XK_comma,			spawn,			{.v = (const char*[]){ "mpc", "seek", "0%", NULL } } },

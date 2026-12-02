@@ -15,6 +15,13 @@ typedef struct Fnt {
 enum { ColFg, ColBg, ColBorder }; /* Clr scheme index */
 typedef XftColor Clr;
 
+/* Groessen-Leiter fuer Nerd-Font-Symbole: NFSYMSTEPS Stufen, gleichmaessig
+ * von NFSYMMIN bis nf_symscale verteilt (aufsteigend). Stufen unter 1.0
+ * erlauben das Verkleinern uebergrosser Font-Designs (z.B. md-battery
+ * mit 93% des em), damit deren Tinte unter die Obergrenze (symcap) passt. */
+#define NFSYMSTEPS 9
+#define NFSYMMIN 0.6
+
 typedef struct {
 	unsigned int w, h;
 	Display *dpy;
@@ -24,6 +31,8 @@ typedef struct {
 	GC gc;
 	Clr *scheme;
 	Fnt *fonts;
+	Fnt *symfont[NFSYMSTEPS]; /* Groessen-Leiter (aufsteigend), NULL = ungenutzt */
+	int symcap;               /* Tinten-Obergrenze in px fuer die Stufenwahl */
 } Drw;
 
 /* Drawable abstraction */
@@ -34,6 +43,7 @@ void drw_free(Drw *drw);
 /* Fnt abstraction */
 Fnt *drw_fontset_create(Drw* drw, const char *fonts[], size_t fontcount);
 void drw_fontset_free(Fnt* set);
+void drw_symfont_create(Drw *drw, double scale, double cap);
 unsigned int drw_fontset_getwidth(Drw *drw, const char *text);
 unsigned int drw_fontset_getwidth_clamp(Drw *drw, const char *text, unsigned int n);
 void drw_font_getexts(Fnt *font, const char *text, unsigned int len, unsigned int *w, unsigned int *h);

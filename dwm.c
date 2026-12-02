@@ -1,25 +1,26 @@
 /* See LICENSE file for copyright and license details.
  *
- * dynamic window manager is designed like any other X client as well. It is
- * driven through handling X events. In contrast to other X clients, a window
- * manager selects for SubstructureRedirectMask on the root window, to receive
- * events about window (dis-)appearance. Only one X connection at a time is
- * allowed to select for this event mask.
+ * Dynamic Window Manager ist wie jeder andere X-Client auch konzipiert. Es ist
+ * durch die Handhabung von X-Events gefahren. Im Gegensatz zu anderen X-Clients
+ * ein Fenster Manager wählt für SubstructureRedirectMask auf dem Root-Fenster,
+ * um zu empfangen Ereignisse über Fenster (dis-) Erscheinen. Nur eine
+ * X-Verbindung zu einer Zeit ist erlaubt, für diese Ereignismaske auszuwählen.
+ * Die Event-Handler von dwm werden in einem Array organisiert, das abgerufen
+ * wird wann immer ein neues Ereignis geholt wurde. Dies ermöglicht
+ * Ereignisversand in O(1) Zeit.
  *
- * The event handlers of dwm are organized in an array which is accessed
- * whenever a new event has been fetched. This allows event dispatching
- * in O(1) time.
+ * Jedes Kind des Wurzelfensters wird Client genannt, außer Fenster, die setze
+ * das flag flag über override_redirect. Kunden werden in einem verbundenen
+ * Client organisiert. Liste auf jedem Monitor, die Fokus-Historie wird durch
+ * eine Stack-Liste erinnert auf jedem Monitor. Jeder Client enthält ein
+ * Bit-Array, um die Tags eines Client.
  *
- * Each child of the root window is called a client, except windows which have
- * set the override_redirect flag. Clients are organized in a linked client
- * list on each monitor, the focus history is remembered through a stack list
- * on each monitor. Each client contains a bit array to indicate the tags of a
- * client.
+ * Schlüssel und Tagging-Regeln werden als Arrays organisiert und in config.h
+ * definiert.
  *
- * Keys and tagging rules are organized as arrays and defined in config.h.
- *
- * To understand everything else, start reading main().
+ * Um alles andere zu verstehen, beginnen Sie mit der Lektüre Main().
  */
+
 #include <errno.h>
 #include <locale.h>
 #include <signal.h>
@@ -2030,6 +2031,7 @@ setup(void)
 	drw = drw_create(dpy, screen, root, sw, sh);
 	if (!drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		die("no fonts could be loaded.");
+	drw_symfont_create(drw, nf_symscale, nf_symcap); /* Groessen-Leiter fuer Nerd-Font-Symbole */
 	lrpad = drw->fonts->h;
 	bh = drw->fonts->h + user_bh;
 	th = bh;
@@ -2856,7 +2858,7 @@ xerror(Display *dpy, XErrorEvent *ee)
 	|| (ee->request_code == X_GrabKey && ee->error_code == BadAccess)
 	|| (ee->request_code == X_CopyArea && ee->error_code == BadDrawable))
 		return 0;
-	fprintf(stderr, "dwm: fatal error: request code=%d, error code=%d\n",
+	fprintf(stderr, "dwm: fataler Fehler: Anfrage code=%d, Fehler code=%d\n",
 		ee->request_code, ee->error_code);
 	return xerrorxlib(dpy, ee); /* may call exit */
 }

@@ -47,6 +47,22 @@ utf8decode(const char *s_in, long *u, int *err)
 	return len;
 }
 
+/* Nerd-Font-Symbolbereiche (Private Use Areas laut Nerd-Fonts-Spec):
+ * U+E000-U+F8FF (Powerline, Devicons, Font Awesome, ...),
+ * U+F0000-U+FFFFD (Material Design Icons) und
+ * U+100000-U+10FFFD (Reserved).
+ * Die Powerline-Trenner U+E0B0-U+E0B3 bleiben unskaliert: Sie sind als
+ * nahtlose Zellenuebergaenge entworfen und wuerden skaliert ausbluten. */
+static int
+is_nerd_cp(long cp)
+{
+	if (cp >= 0xE0B0 && cp <= 0xE0B3)
+		return 0;
+	return (cp >= 0xE000 && cp <= 0xF8FF)
+	    || (cp >= 0xF0000 && cp <= 0xFFFFD)
+	    || (cp >= 0x100000 && cp <= 0x10FFFD);
+}
+
 Drw *
 drw_create(Display *dpy, int screen, Window root, unsigned int w, unsigned int h)
 {
@@ -83,6 +99,14 @@ drw_free(Drw *drw)
 	XFreePixmap(drw->dpy, drw->drawable);
 	XFreeGC(drw->dpy, drw->gc);
 	drw_fontset_free(drw->fonts);
+	/* Leiter-Eintraege sind keine Fontset-Instanzen: xfont_free() ist
+	 * hier noch nicht sichtbar, daher direkt aufraeumen (pattern ist
+	 * bei allen immer NULL). */
+	for (int i = 0; i < NFSYMSTEPS; i++)
+		if (drw->symfont[i]) {
+			XftFontClose(drw->dpy, drw->symfont[i]->xfont);
+			free(drw->symfont[i]);
+		}
 	free(drw);
 }
 
@@ -156,6 +180,73 @@ drw_fontset_create(Drw* drw, const char *fonts[], size_t fontcount)
 		}
 	}
 	return (drw->fonts = ret);
+}
+
+/* Erzeugt die Groessen-Leiter fuer Nerd-Font-Symbole: NFSYMSTEPS
+ * skalierte Instanzen des Primaer-Fonts mit gleichmaessig von NFSYMMIN
+ * bis `scale` verteilten Faktoren (aufsteigend). Stufen unter 1.0
+ * verkleinern uebergrosse Font-Designs, Stufen ueber 1.0 vergroessern
+ * zu kleine. scale < 1.0 deaktiviert die Skalierung komplett (alle
+ * Eintraege bleiben NULL, Symbole werden wie normale Zeichen gezeichnet).
+ * Zusaetzlich wird die Tinten-Obergrenze drw->symcap gesetzt: Beim
+ * Zeichnen wird pro Symbol die groesste Leiterstufe gewaehlt, deren
+ * Tintenhoehe unter symcap = `cap` * Tintenhoehe eines Grossbuchstabens
+ * ('M' im Basis-Font) bleibt. Damit wirken alle Symbole optisch etwa
+ * so gross wie der Text, unabhaengig von ihrer Font-Design-Groesse
+ * (57%-Standard-Icons wie uebergrosse 93%-Ausreisser).
+ * Wichtig (DPI): Die Pixelgroesse wird aus dem gematchten Pattern des
+ * geladenen Primaer-Fonts uebernommen (XftFont->pattern, inkl. echtem
+ * Bildschirm-DPI). Eine pt-basierte FC_SIZE-Skalierung wuerde auf
+ * HiDPI-Schirmen einen falschen Default-DPI einbacken.
+ * Ownership: XftFontOpenPattern dupliziert das Pattern intern (per ASan
+ * verifiziert), wir zerstoeren unsere Kopien selbst. */
+void
+drw_symfont_create(Drw *drw, double scale, double cap)
+{
+	FcPattern *pattern, *match;
+	XftResult result;
+	XGlyphInfo ext;
+	FT_UInt glyphidx;
+	double pxsize;
+	int k;
+
+	if (!drw || !drw->fonts || !drw->fonts->xfont || scale < 1.0)
+		return;
+
+	if (FcPatternGetDouble(drw->fonts->xfont->pattern, FC_PIXEL_SIZE, 0, &pxsize) != FcResultMatch)
+		die("Symbol-Skalierung: geladener Font ohne FC_PIXEL_SIZE");
+
+	/* Tinten-Obergrenze: Hoehe der Tinte von 'M' im Basis-Font * cap */
+	glyphidx = XftCharIndex(drw->dpy, drw->fonts->xfont, (FcChar32)'M');
+	if (!glyphidx)
+		die("Symbol-Skalierung: Basis-Font enthaelt kein 'M'");
+	XftGlyphExtents(drw->dpy, drw->fonts->xfont, &glyphidx, 1, &ext);
+	drw->symcap = (int)((double)ext.height * cap);
+
+	for (k = 0; k < NFSYMSTEPS; k++) {
+		double factor = NFSYMMIN
+		              + (scale - NFSYMMIN) * (double)k / (double)(NFSYMSTEPS - 1);
+
+		pattern = FcPatternDuplicate(drw->fonts->xfont->pattern);
+		FcPatternDel(pattern, FC_SIZE);
+		FcPatternDel(pattern, FC_PIXEL_SIZE);
+		FcPatternAddDouble(pattern, FC_PIXEL_SIZE, pxsize * factor);
+
+		match = XftFontMatch(drw->dpy, drw->screen, pattern, &result);
+		FcPatternDestroy(pattern);
+		if (!match)
+			die("Symbol-Skalierung: kein Font-Match fuer Leiterstufe %d", k + 1);
+
+		drw->symfont[k] = ecalloc(1, sizeof(Fnt));
+		drw->symfont[k]->xfont = XftFontOpenPattern(drw->dpy, match);
+		FcPatternDestroy(match);
+		if (!drw->symfont[k]->xfont)
+			die("Symbol-Skalierung: Leiterstufe %d konnte nicht geladen werden", k + 1);
+		drw->symfont[k]->pattern = NULL;
+		drw->symfont[k]->h = drw->symfont[k]->xfont->ascent
+		                   + drw->symfont[k]->xfont->descent;
+		drw->symfont[k]->dpy = drw->dpy;
+	}
 }
 
 void
@@ -238,7 +329,7 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 	FcPattern *fcpattern;
 	FcPattern *match;
 	XftResult result;
-	int charexists = 0, overflow = 0;
+	int charexists = 0, overflow = 0, symrun = 0;
 	/* keep track of a couple codepoints for which we have no match. */
 	static unsigned int nomatches[128], ellipsis_width, invalid_width;
 	static const char invalid[] = "�";
@@ -267,6 +358,7 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 		invalid_width = drw_fontset_getwidth(drw, invalid);
 	while (1) {
 		ew = ellipsis_len = utf8err = utf8charlen = utf8strlen = 0;
+		symrun = 0;
 		utf8str = text;
 		nextfont = NULL;
 		while (*text) {
@@ -292,9 +384,19 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 						else
 							utf8strlen = ellipsis_len;
 					} else if (curfont == usedfont) {
-						text += utf8charlen;
-						utf8strlen += utf8err ? 0 : utf8charlen;
-						ew += utf8err ? 0 : tmpw;
+						/* Nerd-Font-Symbol im Render-Modus: nicht in den Run
+						 * aufnehmen, sondern einzeln mit der skalierten
+						 * Instanz zeichnen (symrun). Im Messmodus
+						 * (render == 0) bleibt die Breite unveraendert
+						 * eine Zelle, damit TEXTW(), drawbar() und die
+						 * Klick-Erkennung konsistent bleiben. */
+						if (render && drw->symfont[0] && is_nerd_cp(utf8codepoint)) {
+							symrun = 1;
+						} else {
+							text += utf8charlen;
+							utf8strlen += utf8err ? 0 : utf8charlen;
+							ew += utf8err ? 0 : tmpw;
+						}
 					} else {
 						nextfont = curfont;
 					}
@@ -302,7 +404,7 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 				}
 			}
 
-			if (overflow || !charexists || nextfont || utf8err)
+			if (overflow || !charexists || nextfont || utf8err || symrun)
 				break;
 			else
 				charexists = 0;
@@ -316,6 +418,47 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 			}
 			x += ew;
 			w -= ew;
+		}
+		if (symrun) {
+			/* Einzelnes Nerd-Font-Symbol: groesste Leiterstufe waehlen,
+			 * deren Tintenhoehe unter der Obergrenze (symcap) bleibt, und
+			 * das Symbol damit zentriert in seine Zelle zeichnen. Die
+			 * Leiter enthaelt auch Stufen unter 1.0: Uebergrosse Font-
+			 * Designs (z.B. md-battery mit 93% des em) werden dadurch
+			 * verkleinert statt die Zeile zu sprengen. Erfuellt keine
+			 * Stufe die Grenze, wird die kleinste Stufe verwendet.
+			 * Die Advance-Breite (tmpw) bleibt immer die normale Zell-
+			 * breite: Layout und Klick-Erkennung bleiben unberuehrt.
+			 * Der Glyph-Index ist ueber alle Stufen identisch, da sie
+			 * dieselbe Font-Datei (gleiche cmap) verwenden. */
+			Fnt *sym = drw->symfont[0];
+			XGlyphInfo ext, symext;
+			FT_UInt glyphidx = XftCharIndex(drw->dpy, usedfont->xfont,
+			                                (FcChar32)utf8codepoint);
+			int k;
+
+			XftGlyphExtents(drw->dpy, sym->xfont, &glyphidx, 1, &symext);
+			for (k = LENGTH(drw->symfont) - 1; k >= 0; k--) {
+				XftGlyphExtents(drw->dpy, drw->symfont[k]->xfont,
+				                &glyphidx, 1, &ext);
+				if (ext.height <= drw->symcap) {
+					sym = drw->symfont[k];
+					symext = ext;
+					break;
+				}
+			}
+			/* Vorzeichenbehaftet zentrieren: grosse Stufen ragen links
+			 * ueber die Zelle hinaus (negativer Offset), kleine Stufen
+			 * werden nach rechts in die Zellmitte gerueckt. */
+			ty = y + ((int)h - (int)sym->h) / 2 + sym->xfont->ascent;
+			XftDrawStringUtf8(d, &drw->scheme[invert ? ColBg : ColFg],
+			                  sym->xfont,
+			                  x + ((int)tmpw - symext.xOff) / 2,
+			                  ty, (XftChar8 *)text, utf8charlen);
+			text += utf8charlen;
+			x += tmpw;
+			w -= tmpw;
+			continue;
 		}
 		if (utf8err && (!render || invalid_width < w)) {
 			if (render)
