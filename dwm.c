@@ -612,8 +612,8 @@ buttonpress(XEvent *e)
 			if (!(occ & 1 << i || m->tagset[m->seltags] & 1 << i))
 				continue;
 			int tw = TEXTW(tags[i]) + tagpadh;
-			if (tw < drw->fonts->h)
-				tw = drw->fonts->h;
+			if (tw < (int)drw->fonts->h)
+				tw = (int)drw->fonts->h;
 			x += tw;
 		} while (ev->x >= x && ++i < LENGTH(tags));
 		if (i < LENGTH(tags)) {
@@ -991,8 +991,8 @@ drawbar(Monitor *m)
 		continue;
 
 		w = TEXTW(tags[i]) + tagpadh;
-		if (w < drw->fonts->h)  /* Mindestbreite: Font-Hoehe (quadratisch) */
-			w = drw->fonts->h;
+		if (w < (int)drw->fonts->h)  /* Mindestbreite: Font-Hoehe (quadratisch) */
+			w = (int)drw->fonts->h;
 		drw_setscheme(drw, scheme[m->tagset[m->seltags] & 1 << i ? SchemeSel : SchemeNorm]);
 		drw_text(drw, x, 0, w, bh, (w - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], urg & 1 << i);
 		x += w;
